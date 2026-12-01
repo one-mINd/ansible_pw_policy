@@ -47,6 +47,36 @@
     owner: root
     group: root
 
+- name: Ensure INACTIVE for new users
+  become: yes
+  lineinfile:
+    path: /etc/default/useradd
+    regexp: '^#?INACTIVE='
+    line: 'INACTIVE={{ pwsec.inactive }}'
+    mode: 0644
+    owner: root
+    group: root
+
+- name: Ensure faillock settings
+  become: yes
+  lineinfile:
+    path: /etc/security/faillock.conf
+    regexp: '^#?\s*{{ item.key }}\s*='
+    line: '{{ item.key }} = {{ item.value }}'
+  loop:
+    - { key: deny, value: "{{ pwsec.faillock_deny }}" }
+    - { key: unlock_time, value: "{{ pwsec.faillock_unlock_time }}" }
+    - { key: fail_interval, value: "{{ pwsec.faillock_fail_interval }}" }
+  when: pwsec.faillock
+
+- name: Ensure faillock silent option
+  become: yes
+  lineinfile:
+    path: /etc/security/faillock.conf
+    regexp: '^#?\s*silent\b'
+    line: silent
+  when: pwsec.faillock
+
 - name: Ensure login-notify script
   become: yes
   template:
@@ -67,20 +97,24 @@
     mode: 0644
     owner: root
     group: root
-  with_items:
+  loop:
     - exec
     - pwhistory
     - pwquality
+    - faillock
+    - faillock_notify
 
 - name: Ensure pam configuration
   become: yes
-  shell: pam-auth-update {%if item.value%}--enable{%else%}--remove{%endif%} {{item.key}} --force
+  shell: pam-auth-update {% if item.value %}--enable{% else %}--remove{% endif %} {{ item.key }} --force
   environment:
     DEBIAN_FRONTEND: noninteractive
-  with_dict:
-    exec: "{{ pwsec.notify_on_login }}"
-    pwhistory: "{{ pwsec.password_reuse }}"
-    pwquality: "{{ pwsec.password_strength }}"
+  loop:
+    - { key: exec, value: "{{ pwsec.notify_on_login }}" }
+    - { key: pwhistory, value: "{{ pwsec.password_reuse }}" }
+    - { key: pwquality, value: "{{ pwsec.password_strength }}" }
+    - { key: faillock, value: "{{ pwsec.faillock }}" }
+    - { key: faillock_notify, value: "{{ pwsec.faillock }}" }
   register: result
   retries: 5
   delay: 10
@@ -94,7 +128,7 @@
   register: sec_dir
   changed_when: false
 
-- name: Copy script to check current users password expiration settings
+- name: Copy password policy scripts
   become: yes
   copy:
     src: "{{ item }}"
@@ -102,8 +136,8 @@
     mode: 0755
     owner: root
     group: root
-  changed_when: False
-  with_items:
+  changed_when: false
+  loop:
     - check_users.sh
     - exclude_expiration.sh
 
@@ -114,6 +148,8 @@
     {{ pwsec.pass_max_days }}
     {{ pwsec.pass_warn_age }}
     '{{ ("(" ~ (pwsec.expiration_excluded_users | join("|")) ~ ")") if pwsec.expiration_excluded_users else "a^" }}'
+    {{ pwsec.pass_min_days }}
+    {{ pwsec.inactive }}
   register: usercheck
   changed_when: usercheck.rc == 2
   failed_when: usercheck.rc not in [0, 2]
@@ -122,7 +158,7 @@
 - name: Run non-expiration check for existing users
   become: yes
   command: "{{ sec_dir.path }}/exclude_expiration.sh {{ item }}"
-  with_items: "{{ pwsec.expiration_excluded_users }}"
+  loop: "{{ pwsec.expiration_excluded_users }}"
   register: usercheck
   changed_when: usercheck.rc == 2
   failed_when: usercheck.rc not in [0, 2]

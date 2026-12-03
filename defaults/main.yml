@@ -9,26 +9,49 @@ pwsec_common:
   expiration_excluded_users: []
   packages:
     - libpam-pwquality
+  # Check password strength for local accounts only, skip LDAP and AD users
   local_users_only: true
+  # Extra pam_unix checks for simple patterns. This role only validates true or false
   obscure: true
+  # Password hash algorithm: sha512, sha256, or blowfish. This role only validates the value
   hashtype: sha512
+  # How many previous passwords a user cannot reuse
   remember: 400
+  # Minimum password length
   minlen: 14
+  # Identical characters allowed in a row (2 allows "aa", rejects "aaa")
   maxrepeat: 2
+  # Letters, digits, or symbols allowed in a row (1 means those kinds must alternate)
   maxclassrepeat: 1
+  # Character kinds required out of lower, upper, digit, and symbol
   minclass: 3
+  # Minimum days before the password can be changed again
   pass_min_days: 1
+  # Days of warning before the password expires
   pass_warn_age: 30
+  # How many days a password stays valid
   pass_max_days: 365
+  # Characters in the new password that must not appear in the old one
   difok: 5
+  # Days after password expiry before the account is locked
   inactive: 60
+  # Lock login after repeated wrong passwords
   faillock: true
+  # Wrong attempts allowed before lockout
   faillock_deny: 5
+  # How long the lock lasts, in seconds (900 = 15 minutes)
   faillock_unlock_time: 900
+  # Window in seconds in which those attempts must occur (900 = 15 minutes)
   faillock_fail_interval: 900
+  # Send a Telegram message when a session opens or closes
   notify_on_login: false
+  # Telegram bot token used to send those messages
   notify_tg_token_id: ""
+  # Telegram chat that receives those messages
   notify_tg_chat_id: ""
+  # PAM services that do not send a message, such as cron or sudo
   notify_tg_ignored_pam_services: []
+  # Reject weak passwords: length, character kinds, and repeats
   password_strength: true
+  # Forbid reusing recent passwords
   password_reuse: true
